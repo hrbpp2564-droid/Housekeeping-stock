@@ -471,13 +471,14 @@
                 </div>
                 <p class="text-xs text-slate-500">เลือกของแล้วกดส่งคำขอ สต๊อกจะถูกตัดเมื่อผู้จ่ายกดยืนยันจ่ายแล้วเท่านั้น</p>
                 <div class="grid grid-cols-2 gap-2">
-                    <input id="issueBy" list="issueByList" placeholder="ชื่อผู้เบิก *" class="px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
-                    <input id="issueTo" list="issueToList" placeholder="แผนก / ชั้น / จุดใช้งาน" class="px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
+                    <input id="issueBy" list="issueByList" placeholder="ชื่อ-นามสกุล *" class="col-span-2 px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
+                    <input id="issueEmp" placeholder="รหัสพนักงาน *" class="px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
+                    <input id="issueTo" list="issueToList" placeholder="แผนก *" class="px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
                     <datalist id="issueByList"></datalist><datalist id="issueToList"></datalist>
                 </div>
                 <input id="issueSearch" oninput="renderIssue()" placeholder="ค้นหาสินค้า..." class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
             </div>
-            <div id="issueGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3"></div>
+            <div id="issueGrid" class="bg-white rounded-2xl border border-slate-100 divide-y divide-slate-100 overflow-hidden"></div>
             <div id="issueCartBar" class="hidden sticky bottom-20 sm:bottom-4 z-40 bg-slate-900 text-white rounded-2xl p-3 flex items-center gap-3 shadow-2xl">
                 <div class="flex-1 text-sm"><b id="issueCartCount"></b><div id="issueCartText" class="text-xs text-slate-300 truncate"></div></div>
                 <button onclick="clearIssue()" class="px-3 py-2 text-slate-300 text-sm">ล้าง</button>
@@ -495,8 +496,8 @@
                 <button onclick="closeModal('qrModal')"><i class="fa-solid fa-xmark text-xl"></i></button>
             </div>
             <div class="px-6 py-4 overflow-y-auto space-y-3">
-                <p class="text-xs text-slate-500">สแกนแล้วเปิดหน้าขอเบิกทันที ใส่จุดใช้งาน (เช่น ชั้น 2, ห้องน้ำล็อบบี้) เพื่อพิมพ์ QR แยกแต่ละจุด หนึ่งบรรทัดต่อหนึ่งจุด เว้นว่าง = QR กลางใบเดียว</p>
-                <textarea id="qrPlaces" rows="4" oninput="renderQrPreview()" placeholder="ชั้น 1&#10;ชั้น 2&#10;ห้องประชุม" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"></textarea>
+                <p class="text-xs text-slate-500">สแกนแล้วเปิดหน้าขอเบิกทันที ใส่ชื่อแผนก เพื่อพิมพ์ QR แยกแต่ละแผนก (สแกนแล้วใส่แผนกให้เอง) หนึ่งบรรทัดต่อหนึ่งแผนก เว้นว่าง = QR กลางใบเดียว</p>
+                <textarea id="qrPlaces" rows="4" oninput="renderQrPreview()" placeholder="บัญชี&#10;บุคคล&#10;ฝ่ายผลิต" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"></textarea>
                 <div id="qrPreview" class="grid grid-cols-2 gap-3"></div>
             </div>
             <div class="px-6 py-4 border-t flex justify-end gap-2">
@@ -743,7 +744,7 @@
 
             document.getElementById('tab-' + tabId).classList.add('active');
             if (tabId === 'order') buildOrder(false);
-            if (tabId === 'issue') { setIssueMode(issueMode); fillIssueSuggestions(); const b = document.getElementById('issueBy'); if (!b.value) b.value = localStorage.getItem('issue_by') || ''; }
+            if (tabId === 'issue') { setIssueMode(issueMode); fillIssueSuggestions(); const b = document.getElementById('issueBy'); if (!b.value) b.value = localStorage.getItem('issue_by') || ''; const e = document.getElementById('issueEmp'); if (!e.value) e.value = localStorage.getItem('issue_emp') || ''; const d = document.getElementById('issueTo'); if (!d.value) d.value = localStorage.getItem('issue_dept') || ''; }
             const activeBtn = document.getElementById('btn-' + tabId);
             activeBtn.classList.remove('text-indigo-100', 'hover:bg-white/10', 'hover:text-white');
             activeBtn.classList.add('bg-white/20', 'text-white', 'shadow-sm');
@@ -1089,21 +1090,22 @@
             const q = (document.getElementById('issueSearch').value || '').toLowerCase();
             const grid = document.getElementById('issueGrid');
             const list = products.filter(p => p.name.toLowerCase().includes(q) || (p.sku || '').toLowerCase().includes(q));
+            list.sort((a, b) => (getProductStockStats(b.id).balance > 0) - (getProductStockStats(a.id).balance > 0));
             grid.innerHTML = list.length ? list.map(p => {
                 const bal = getProductStockStats(p.id).balance, n = issueCart[p.id] || 0, out = bal <= 0;
-                return `<div class="bg-white rounded-2xl border ${n ? 'border-emerald-400 ring-2 ring-emerald-200' : 'border-slate-100'} p-2 flex flex-col ${out ? 'opacity-50' : ''}">
-                    <div onclick="${out ? '' : `addIssue('${p.id}',1)`}" class="aspect-square rounded-xl bg-slate-100 overflow-hidden flex items-center justify-center ${out ? '' : 'cursor-pointer'}">
-                        ${p.image ? `<img src="${p.image}" class="w-full h-full object-cover">` : '<i class="fa-solid fa-box text-3xl text-slate-300"></i>'}
+                return `<div class="flex items-center gap-3 p-3 ${n ? 'bg-emerald-50' : ''} ${out ? 'opacity-50' : ''}">
+                    ${productThumb(p, 'w-12 h-12')}
+                    <div class="flex-1 min-w-0">
+                        <div class="text-sm font-semibold text-slate-800 leading-snug">${p.name}</div>
+                        <div class="text-xs ${out ? 'text-rose-500' : 'text-slate-400'}">${out ? 'หมด' : 'เหลือ ' + bal + ' ' + p.unit}</div>
                     </div>
-                    <div class="text-sm font-semibold text-slate-800 leading-snug mt-2">${p.name}</div>
-                    <div class="text-xs ${out ? 'text-rose-500' : 'text-slate-400'} mb-2">${out ? 'หมด' : 'เหลือ ' + bal + ' ' + p.unit}</div>
-                    <div class="mt-auto flex items-center justify-between">
-                        <button ${out ? 'disabled' : ''} onclick="addIssue('${p.id}',-1)" class="w-9 h-9 rounded-xl bg-slate-100 text-lg">−</button>
-                        <span class="font-bold text-lg ${n ? 'text-emerald-600' : 'text-slate-300'}">${n}</span>
-                        <button ${out ? 'disabled' : ''} onclick="addIssue('${p.id}',1)" class="w-9 h-9 rounded-xl bg-emerald-500 text-white text-lg">+</button>
+                    <div class="flex items-center gap-1.5">
+                        <button ${out || !n ? 'disabled' : ''} onclick="addIssue('${p.id}',-1)" class="w-9 h-9 rounded-xl ${n ? 'bg-slate-200' : 'bg-slate-100 text-slate-300'} text-lg">−</button>
+                        <span class="w-7 text-center font-bold text-lg ${n ? 'text-emerald-600' : 'text-slate-300'}">${n}</span>
+                        <button ${out ? 'disabled' : ''} onclick="addIssue('${p.id}',1)" class="w-9 h-9 rounded-xl ${out ? 'bg-slate-100 text-slate-300' : 'bg-emerald-500 text-white'} text-lg">+</button>
                     </div>
                 </div>`;
-            }).join('') : '<div class="col-span-full text-center text-slate-400 py-10">ไม่พบสินค้า</div>';
+            }).join('') : '<div class="text-center text-slate-400 py-10">ไม่พบสินค้า</div>';
             const items = Object.entries(issueCart).filter(([, n]) => n > 0);
             document.getElementById('issueCartBar').classList.toggle('hidden', !items.length);
             if (items.length) {
@@ -1129,14 +1131,18 @@
             const by = document.getElementById('issueBy').value.trim();
             localStorage.setItem('issue_by', by);
             const to = document.getElementById('issueTo').value.trim();
+            const emp = document.getElementById('issueEmp').value.trim();
+            localStorage.setItem('issue_emp', emp); localStorage.setItem('issue_dept', to);
             if (!by) { document.getElementById('issueBy').focus(); return showToast('กรุณาใส่ชื่อผู้เบิก', 'error'); }
+            if (!emp) { document.getElementById('issueEmp').focus(); return showToast('กรุณาใส่รหัสพนักงาน', 'error'); }
+            if (!to) { document.getElementById('issueTo').focus(); return showToast('กรุณาใส่แผนก', 'error'); }
             const items = Object.entries(issueCart).filter(([, n]) => n > 0).map(([id, n]) => ({ p: products.find(x => x.id === id), n })).filter(x => x.p);
             if (!items.length) return;
-            if (!confirm(`ส่งคำขอเบิก ${items.length} รายการ\n` + items.map(x => `• ${x.p.name} ${x.n} ${x.p.unit}`).join('\n') + `\nผู้เบิก: ${by}${to ? ' / ' + to : ''}`)) return;
+            if (!confirm(`ส่งคำขอเบิก ${items.length} รายการ\n` + items.map(x => `• ${x.p.name} ${x.n} ${x.p.unit}`).join('\n') + `\nผู้เบิก: ${by} (${emp}) แผนก ${to}`)) return;
             await pullLatest();
             const now = new Date();
             const ref = 'REQ-' + now.toISOString().slice(0, 10).replace(/-/g, '') + '-' + String(now.getHours()).padStart(2, '0') + String(now.getMinutes()).padStart(2, '0') + String(now.getSeconds()).padStart(2, '0');
-            requests.push({ id: 'R' + Date.now(), ref, by, to, createdAt: now.toISOString(), status: 'pending', items: items.map(x => ({ productId: x.p.id, qty: x.n })) });
+            requests.push({ id: 'R' + Date.now(), ref, by, emp, to, createdAt: now.toISOString(), status: 'pending', items: items.map(x => ({ productId: x.p.id, qty: x.n })) });
             issueCart = {};
             refreshAll();
             renderIssue();
@@ -1166,7 +1172,8 @@
                 </div>` + (pend.length ? pend.map(r => `
                 <div class="bg-white p-4 rounded-2xl border border-amber-200 space-y-2">
                     <div class="flex justify-between items-start gap-2">
-                        <div><div class="font-bold text-slate-800">${r.by}${r.to ? ' <span class="font-normal text-slate-500">· ' + r.to + '</span>' : ''}</div>
+                        <div><div class="font-bold text-slate-800">${r.by}${r.emp ? ' <span class="font-normal text-slate-500">(' + r.emp + ')</span>' : ''}</div>
+                        <div class="text-sm text-slate-600">แผนก ${r.to || '-'}</div>
                         <div class="text-xs text-slate-400">${r.ref} · ${fmtTime(r.createdAt)}</div></div>
                         <span class="bg-amber-100 text-amber-700 text-xs px-2 py-1 rounded-full whitespace-nowrap">รอจ่าย</span>
                     </div>
@@ -1202,7 +1209,7 @@
             const now = new Date(), today = now.toISOString().slice(0, 10);
             qtys.forEach(({ i, q }) => {
                 const it = r.items[i]; it.paid = q;
-                if (q > 0) transactions.push({ id: 'T' + Date.now() + i, productId: it.productId, type: 'out', quantity: q, date: today, reference: r.ref, note: `เบิกโดย ${r.by}${r.to ? ' (' + r.to + ')' : ''} · จ่ายโดย ${payer}`, requester: r.by, location: r.to, payer });
+                if (q > 0) transactions.push({ id: 'T' + Date.now() + i, productId: it.productId, type: 'out', quantity: q, date: today, reference: r.ref, note: `เบิกโดย ${r.by}${r.emp ? ' [' + r.emp + ']' : ''}${r.to ? ' แผนก ' + r.to : ''} · จ่ายโดย ${payer}`, requester: r.by, empId: r.emp, location: r.to, payer });
             });
             r.status = 'done'; r.payer = payer; r.paidAt = now.toISOString();
             refreshAll(); renderPay();
@@ -1223,7 +1230,7 @@
             const done = requests.filter(r => r.status !== 'pending').slice(-50).reverse();
             document.getElementById('issueLog').innerHTML = done.length ? done.map(r => `
                 <div class="bg-white p-3 rounded-2xl border border-slate-100">
-                    <div class="flex justify-between gap-2"><b class="text-slate-800">${r.by}${r.to ? ' · ' + r.to : ''}</b>
+                    <div class="flex justify-between gap-2"><b class="text-slate-800">${r.by}${r.emp ? ' (' + r.emp + ')' : ''}${r.to ? ' · ' + r.to : ''}</b>
                     <span class="text-xs px-2 py-1 rounded-full ${r.status === 'done' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${r.status === 'done' ? 'จ่ายแล้ว' : 'ไม่อนุมัติ'}</span></div>
                     <div class="text-xs text-slate-400">${r.ref} · ขอ ${fmtTime(r.createdAt)} · ${r.status === 'done' ? 'จ่าย' : 'ปฏิเสธ'}โดย ${r.payer} ${fmtTime(r.paidAt)}${r.reason ? ' · ' + r.reason : ''}</div>
                     <div class="text-sm text-slate-600 mt-1">${r.items.map(it => { const p = products.find(x => x.id === it.productId); return p ? `${p.name} ${r.status === 'done' ? (it.paid ?? it.qty) : it.qty} ${p.unit}` : ''; }).join(', ')}</div>
