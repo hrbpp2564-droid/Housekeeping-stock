@@ -16,6 +16,36 @@
         body {
             font-family: 'Prompt', sans-serif;
         }
+        .lbl-short { display: none; }
+        @media (max-width: 639px) {
+            #appHeader { position: static; }
+            #appHeader > div:first-child { padding-top: .75rem; padding-bottom: .75rem; gap: .6rem; }
+            #appSub { display: none; }
+            /* secondary buttons become icon-only */
+            #appHeader > div:first-child button span { display: none; }
+            #appHeader > div:first-child button { padding: .5rem .7rem; }
+            /* tabs become a bottom navigation bar */
+            #tabBar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; background: #4338ca; border-top: 1px solid rgba(255,255,255,.15); padding-bottom: env(safe-area-inset-bottom); }
+            #tabBar > div { padding: .25rem; gap: 0; }
+            #tabBar > div > * + * { margin-left: 0 !important; }
+            #tabBar .tab-btn { flex: 1 1 0; flex-direction: column; gap: 2px; padding: .45rem .1rem; font-size: 11px; border-radius: .6rem; }
+            #tabBar .tab-btn i { font-size: 17px; }
+            .lbl-full { display: none; }
+            .lbl-short { display: inline; }
+            body { padding-bottom: 68px; }
+            main { padding-top: 1rem !important; }
+            /* compact cards */
+            #statGrid > div { padding: .9rem; }
+            #statGrid h3 { font-size: 1.5rem; }
+            #statGrid > div > div:last-child { display: none; }
+            .bg-white.rounded-2xl { border-radius: 1rem; }
+            table { font-size: 13px; }
+            table th, table td { padding-left: .6rem !important; padding-right: .6rem !important; white-space: nowrap; }
+            /* modals: full width, scrollable */
+            .fixed.inset-0 > div { max-height: 92vh; overflow-y: auto; }
+            input, select, textarea { font-size: 16px !important; } /* stop iPhone zoom */
+            #toastModal { left: 1rem; right: 1rem; bottom: 80px; pointer-events: none; }
+        }
         .tab-content {
             display: none;
         }
@@ -27,7 +57,7 @@
 <body class="bg-slate-50 text-slate-800 h-full flex flex-col">
 
     <!-- Top Navigation / Header -->
-    <header class="bg-indigo-600 text-white shadow-md sticky top-0 z-50">
+    <header id="appHeader" class="bg-indigo-600 text-white shadow-md sticky top-0 z-50">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row justify-between items-center gap-4">
             <div class="flex items-center space-x-3">
                 <div class="bg-white/10 p-2.5 rounded-xl backdrop-blur-sm border border-white/20">
@@ -35,7 +65,7 @@
                 </div>
                 <div>
                     <h1 class="text-xl sm:text-2xl font-bold tracking-tight">StockMaster Pro</h1>
-                    <p class="text-xs text-indigo-200">ระบบบริหารจัดการคลังสินค้าและสรุปสต็อกอัตโนมัติ</p>
+                    <p id="appSub" class="text-xs text-indigo-200">ระบบบริหารจัดการคลังสินค้าและสรุปสต็อกอัตโนมัติ</p>
                 </div>
             </div>
             
@@ -77,19 +107,19 @@
         </div>
 
         <!-- Navigation Tabs -->
-        <div class="bg-indigo-700/80 border-t border-indigo-500/50 backdrop-blur-md">
+        <div id="tabBar" class="bg-indigo-700/80 border-t border-indigo-500/50 backdrop-blur-md">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex overflow-x-auto space-x-2 sm:space-x-4 py-2 scrollbar-none">
                 <button onclick="switchTab('dashboard')" id="btn-dashboard" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium transition whitespace-nowrap bg-white/20 text-white shadow-sm flex items-center gap-2">
-                    <i class="fa-solid fa-chart-pie"></i> ภาพรวมแดชบอร์ด
+                    <i class="fa-solid fa-chart-pie"></i> <span class="lbl-full">ภาพรวมแดชบอร์ด</span><span class="lbl-short">ภาพรวม</span>
                 </button>
                 <button onclick="switchTab('products')" id="btn-products" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium transition whitespace-nowrap text-indigo-100 hover:bg-white/10 hover:text-white flex items-center gap-2">
-                    <i class="fa-solid fa-box"></i> รายการสินค้า & สต็อก
+                    <i class="fa-solid fa-box"></i> <span class="lbl-full">รายการสินค้า & สต็อก</span><span class="lbl-short">สินค้า</span>
                 </button>
                 <button onclick="switchTab('transactions')" id="btn-transactions" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium transition whitespace-nowrap text-indigo-100 hover:bg-white/10 hover:text-white flex items-center gap-2">
-                    <i class="fa-solid fa-receipt"></i> ประวัติรับเข้า-จ่ายออก
+                    <i class="fa-solid fa-receipt"></i> <span class="lbl-full">ประวัติรับเข้า-จ่ายออก</span><span class="lbl-short">ประวัติ</span>
                 </button>
                 <button onclick="switchTab('summary')" id="btn-summary" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium transition whitespace-nowrap text-indigo-100 hover:bg-white/10 hover:text-white flex items-center gap-2">
-                    <i class="fa-solid fa-calendar-days"></i> สรุปรายเดือนแบบละเอียด
+                    <i class="fa-solid fa-calendar-days"></i> <span class="lbl-full">สรุปรายเดือนแบบละเอียด</span><span class="lbl-short">สรุปเดือน</span>
                 </button>
             </div>
         </div>
@@ -101,7 +131,7 @@
         <!-- ================= TAB 1: DASHBOARD ================= -->
         <div id="tab-dashboard" class="tab-content active space-y-6">
             <!-- Overview Cards -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div id="statGrid" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                 <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 flex items-center justify-between">
                     <div>
                         <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">รายการสินค้าทั้งหมด</p>
