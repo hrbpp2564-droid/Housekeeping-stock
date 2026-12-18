@@ -121,6 +121,9 @@
                 <button onclick="switchTab('summary')" id="btn-summary" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium transition whitespace-nowrap text-indigo-100 hover:bg-white/10 hover:text-white flex items-center gap-2">
                     <i class="fa-solid fa-calendar-days"></i> <span class="lbl-full">สรุปรายเดือนแบบละเอียด</span><span class="lbl-short">สรุปเดือน</span>
                 </button>
+                <button onclick="switchTab('order')" id="btn-order" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium transition whitespace-nowrap text-indigo-100 hover:bg-white/10 hover:text-white flex items-center gap-2">
+                    <i class="fa-solid fa-cart-shopping"></i> <span class="lbl-full">ใบสั่งซื้อ</span><span class="lbl-short">สั่งซื้อ</span>
+                </button>
             </div>
         </div>
     </header>
@@ -418,6 +421,27 @@
             </div>
         </div>
 
+        <!-- ================= TAB 5: PURCHASE ORDER ================= -->
+        <div id="tab-order" class="tab-content space-y-4">
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 class="font-bold text-lg text-slate-800 flex items-center gap-2"><i class="fa-solid fa-cart-shopping text-indigo-500"></i> ใบสั่งซื้อ</h2>
+                        <p class="text-xs text-slate-500">ระบบเลือกสินค้าที่ต่ำกว่าเกณฑ์ให้อัตโนมัติ และแนะนำจำนวนให้เติมถึง 2 เท่าของเกณฑ์ แก้จำนวนได้</p>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <button onclick="buildOrder(true)" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 rounded-xl text-sm"><i class="fa-solid fa-rotate"></i> คำนวณใหม่</button>
+                        <button onclick="copyOrder()" class="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-xl text-sm"><i class="fa-solid fa-copy"></i> คัดลอกส่ง LINE</button>
+                        <button onclick="printOrder()" class="px-3 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-sm"><i class="fa-solid fa-print"></i> พิมพ์</button>
+                    </div>
+                </div>
+            </div>
+            <div id="orderList" class="space-y-2"></div>
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                <span id="orderSummary" class="text-sm text-slate-600"></span>
+                <button onclick="receiveOrder()" class="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-white rounded-xl text-sm font-medium"><i class="fa-solid fa-truck-ramp-box"></i> ของมาแล้ว รับเข้าสต๊อก</button>
+            </div>
+        </div>
     </main>
 
     <!-- ================= MODAL: ADD / EDIT PRODUCT ================= -->
@@ -622,6 +646,7 @@
             });
 
             document.getElementById('tab-' + tabId).classList.add('active');
+            if (tabId === 'order') buildOrder(false);
             const activeBtn = document.getElementById('btn-' + tabId);
             activeBtn.classList.remove('text-indigo-100', 'hover:bg-white/10', 'hover:text-white');
             activeBtn.classList.add('bg-white/20', 'text-white', 'shadow-sm');
@@ -855,6 +880,74 @@
             o.innerHTML = `<img src="${p.image}" class="max-w-full max-h-[75vh] rounded-2xl"><p class="text-white mt-4 font-medium">${p.name}</p>`;
             o.onclick = () => o.remove();
             document.body.appendChild(o);
+        }
+
+        // ===== Purchase order =====
+        let orderQty = {}; // productId -> qty
+        function buildOrder(reset) {
+            if (reset) orderQty = {};
+            products.forEach(p => {
+                if (orderQty[p.id] !== undefined) return;
+                const bal = getProductStockStats(p.id).balance;
+                orderQty[p.id] = bal <= p.minStock ? Math.max(1, p.minStock * 2 - bal) : 0;
+            });
+            renderOrder();
+        }
+        function renderOrder() {
+            const list = document.getElementById('orderList');
+            if (!products.length) { list.innerHTML = '<div class="text-center text-slate-400 py-10">ยังไม่มีสินค้า</div>'; document.getElementById('orderSummary').textContent=''; return; }
+            const sorted = [...products].sort((a, b) => (orderQty[b.id] > 0) - (orderQty[a.id] > 0));
+            list.innerHTML = sorted.map(p => {
+                const bal = getProductStockStats(p.id).balance, q = orderQty[p.id] || 0, low = bal <= p.minStock;
+                return `<div class="bg-white p-3 rounded-2xl border ${q > 0 ? 'border-indigo-200' : 'border-slate-100 opacity-70'} flex items-center gap-3">
+                    ${productThumb(p)}
+                    <div class="flex-1 min-w-0">
+                        <div class="font-semibold text-sm text-slate-800 leading-snug break-words">${p.name}</div>
+                        <div class="text-xs ${low ? 'text-amber-600' : 'text-slate-400'}">คงเหลือ ${bal} ${p.unit} · เกณฑ์ ${p.minStock}</div>
+                    </div>
+                    <div class="flex items-center gap-1">
+                        <button onclick="setOrderQty('${p.id}', -1)" class="w-9 h-9 rounded-xl bg-slate-100 text-lg">−</button>
+                        <input type="number" min="0" value="${q}" onchange="setOrderQty('${p.id}', null, this.value)" class="w-14 h-9 text-center bg-slate-50 border border-slate-200 rounded-xl">
+                        <button onclick="setOrderQty('${p.id}', 1)" class="w-9 h-9 rounded-xl bg-slate-100 text-lg">+</button>
+                    </div>
+                </div>`;
+            }).join('');
+            const n = products.filter(p => orderQty[p.id] > 0).length;
+            document.getElementById('orderSummary').textContent = n ? `สั่งซื้อ ${n} รายการ` : 'ยังไม่มีรายการที่ต้องสั่ง';
+        }
+        function setOrderQty(id, delta, value) {
+            orderQty[id] = Math.max(0, delta === null ? (parseInt(value) || 0) : (orderQty[id] || 0) + delta);
+            renderOrder();
+        }
+        function orderItems() { return products.filter(p => orderQty[p.id] > 0).map(p => ({ p, q: orderQty[p.id] })); }
+        function thaiDate() { return new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' }); }
+        function copyOrder() {
+            const items = orderItems();
+            if (!items.length) return showToast('ยังไม่มีรายการที่ต้องสั่ง', 'error');
+            const text = `ใบสั่งซื้อของแม่บ้าน ${thaiDate()}\n` + items.map((x, i) => `${i + 1}. ${x.p.name} ${x.q} ${x.p.unit}`).join('\n');
+            navigator.clipboard.writeText(text).then(() => showToast('คัดลอกแล้ว วางใน LINE ได้เลย'), () => prompt('คัดลอกข้อความนี้', text));
+        }
+        function printOrder() {
+            const items = orderItems();
+            if (!items.length) return showToast('ยังไม่มีรายการที่ต้องสั่ง', 'error');
+            const rows = items.map((x, i) => `<tr><td>${i + 1}</td><td>${x.p.sku}</td><td>${x.p.name}</td><td style="text-align:right">${x.q}</td><td>${x.p.unit}</td></tr>`).join('');
+            const w = window.open('', '_blank');
+            w.document.write(`<html><head><title>ใบสั่งซื้อ</title><style>body{font-family:sans-serif;padding:24px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:6px 8px;text-align:left}.sig{margin-top:60px;display:flex;justify-content:space-around}</style></head><body>
+                <h2>ใบสั่งซื้อ (ของใช้แม่บ้าน)</h2><p>วันที่ ${thaiDate()}</p>
+                <table><tr><th>#</th><th>รหัส</th><th>รายการ</th><th>จำนวน</th><th>หน่วย</th></tr>${rows}</table>
+                <div class="sig"><div>ผู้ขอซื้อ ....................</div><div>ผู้อนุมัติ ....................</div></div>
+                <script>window.onload=()=>window.print()<\/script></body></html>`);
+            w.document.close();
+        }
+        function receiveOrder() {
+            const items = orderItems();
+            if (!items.length) return showToast('ยังไม่มีรายการที่ต้องรับเข้า', 'error');
+            if (!confirm(`รับเข้าสต๊อก ${items.length} รายการ ตามจำนวนในใบสั่งซื้อ?`)) return;
+            const today = new Date().toISOString().slice(0, 10), ref = 'PO-' + today.replace(/-/g, '');
+            items.forEach((x, i) => transactions.push({ id: 'T' + Date.now() + i, productId: x.p.id, type: 'in', quantity: x.q, date: today, reference: ref, note: 'รับของตามใบสั่งซื้อ' }));
+            refreshAll();
+            buildOrder(true);
+            showToast(`รับเข้าสต๊อก ${items.length} รายการแล้ว`);
         }
 
         // Product CRUD
