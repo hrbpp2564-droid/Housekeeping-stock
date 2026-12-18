@@ -100,7 +100,7 @@
                 </button>
                 <input type="file" id="restoreInput" accept=".json" class="hidden" onchange="restoreData(event)">
 
-                <button onclick="resetData()" title="รีเซ็ตข้อมูลตัวอย่าง" class="bg-slate-700/50 hover:bg-slate-700 text-indigo-200 hover:text-white px-3 py-2 rounded-xl text-sm transition">
+                <button onclick="resetData()" title="ล้างข้อมูลทั้งหมด" class="bg-slate-700/50 hover:bg-slate-700 text-indigo-200 hover:text-white px-3 py-2 rounded-xl text-sm transition">
                     <i class="fa-solid fa-rotate-right"></i>
                 </button>
             </div>
@@ -540,26 +540,9 @@
     <!-- Main JavaScript Logic -->
     <script>
         // State & LocalStorage
-        let products = JSON.parse(localStorage.getItem('stock_products')) || [
-            { id: 'P001', sku: 'SKU-001', name: 'กระดาษ A4 80 แกรม (Double A)', category: 'เครื่องเขียน', unit: 'รีม', minStock: 20 },
-            { id: 'P002', sku: 'SKU-002', name: 'ปากกาลูกลื่น น้ำเงิน 0.5 มม.', category: 'เครื่องเขียน', unit: 'ด้าม', minStock: 50 },
-            { id: 'P003', sku: 'SKU-003', name: 'หมึกพิมพ์ HP LaserJet (ดำ)', category: 'อุปกรณ์ไอที', unit: 'ตลับ', minStock: 5 },
-            { id: 'P004', sku: 'SKU-004', name: 'แฟ้มสันกว้าง A4 (ตราช้าง)', category: 'อุปกรณ์สำนักงาน', unit: 'แฟ้ม', minStock: 15 },
-            { id: 'P005', sku: 'SKU-005', name: 'กระดาษทิชชูม้วนใหญ่ (Jumbo Roll)', category: 'วัสดุสิ้นเปลือง', unit: 'ลัง', minStock: 8 }
-        ];
+        let products = JSON.parse(localStorage.getItem('stock_products')) || [];
 
-        let transactions = JSON.parse(localStorage.getItem('stock_transactions')) || [
-            { id: 'T001', productId: 'P001', type: 'in', quantity: 50, date: '2026-01-10', reference: 'PO-2026-001', note: 'รับเข้าล็อตแรกประจำปี' },
-            { id: 'T002', productId: 'P001', type: 'out', quantity: 35, date: '2026-01-20', reference: 'REQ-01', note: 'เบิกใช้แผนกบัญชี' },
-            { id: 'T003', productId: 'P002', type: 'in', quantity: 120, date: '2026-02-05', reference: 'PO-2026-002', note: 'ซื้อเพิ่มสำรอง' },
-            { id: 'T004', productId: 'P002', type: 'out', quantity: 80, date: '2026-02-18', reference: 'REQ-02', note: 'จ่ายให้พนักงานใหม่' },
-            { id: 'T005', productId: 'P003', type: 'in', quantity: 10, date: '2026-03-01', reference: 'PO-2026-003', note: 'หมึกพิมพ์สำนักงาน' },
-            { id: 'T006', productId: 'P003', type: 'out', quantity: 8, date: '2026-03-15', reference: 'REQ-03', note: 'เปลี่ยนทดแทนเครื่องเก่า' },
-            { id: 'T007', productId: 'P004', type: 'in', quantity: 30, date: '2026-03-10', reference: 'PO-2026-004', note: 'แฟ้มจัดเก็บเอกสาร' },
-            { id: 'T008', productId: 'P004', type: 'out', quantity: 20, date: '2026-03-25', reference: 'REQ-04', note: 'จัดเก็บเอกสารบัญชี' },
-            { id: 'T009', productId: 'P005', type: 'in', quantity: 15, date: '2026-03-02', reference: 'PO-2026-005', note: 'ทิชชูห้องน้ำชั้น 2' },
-            { id: 'T010', productId: 'P005', type: 'out', quantity: 12, date: '2026-03-28', reference: 'REQ-05', note: 'เบิกใช้ประจำเดือน' }
-        ];
+        let transactions = JSON.parse(localStorage.getItem('stock_transactions')) || [];
 
         let monthlyChartInstance = null;
 
@@ -1476,10 +1459,11 @@
         }
 
         function resetData() {
-            if (confirm('คุณต้องการรีเซ็ตข้อมูลทั้งหมดกลับเป็นค่าเริ่มต้นหรือไม่?')) {
-                localStorage.removeItem('stock_products');
-                localStorage.removeItem('stock_transactions');
-                location.reload();
+            if (confirm('ล้างข้อมูลทั้งหมด (สินค้าและประวัติ) ให้เป็นหน้าเปล่า?\nข้อมูลออนไลน์จะถูกล้างด้วย กู้คืนได้เฉพาะจากไฟล์สำรอง')) {
+                products = [];
+                transactions = [];
+                refreshAll();
+                showToast('ล้างข้อมูลเรียบร้อย');
             }
         }
     </script>
