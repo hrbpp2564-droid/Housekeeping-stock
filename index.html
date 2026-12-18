@@ -122,7 +122,7 @@
                     <i class="fa-solid fa-calendar-days"></i> <span class="lbl-full">สรุปรายเดือนแบบละเอียด</span><span class="lbl-short">สรุปเดือน</span>
                 </button>
                 <button onclick="switchTab('order')" id="btn-order" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium transition whitespace-nowrap text-indigo-100 hover:bg-white/10 hover:text-white flex items-center gap-2">
-                    <i class="fa-solid fa-cart-shopping"></i> <span class="lbl-full">ใบสั่งซื้อ</span><span class="lbl-short">สั่งซื้อ</span>
+                    <span class="relative"><i class="fa-solid fa-cart-shopping"></i><span id="orderBadge" class="hidden absolute -top-2 -right-3 bg-rose-500 text-white text-[10px] leading-none font-bold rounded-full px-1.5 py-0.5"></span></span> <span class="lbl-full">ใบสั่งซื้อ</span><span class="lbl-short">สั่งซื้อ</span>
                 </button>
             </div>
         </div>
@@ -130,6 +130,11 @@
 
     <!-- Main Container -->
     <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 overflow-y-auto">
+        <div id="lowBanner" class="hidden mb-4 bg-amber-50 border border-amber-200 text-amber-800 rounded-2xl p-3 flex items-center gap-3">
+            <i class="fa-solid fa-triangle-exclamation text-xl text-amber-500"></i>
+            <div class="flex-1 text-sm"><b id="lowBannerCount"></b> <span id="lowBannerNames" class="text-amber-700"></span></div>
+            <button onclick="switchTab('order')" class="px-3 py-2 bg-amber-500 hover:bg-amber-400 text-white rounded-xl text-sm whitespace-nowrap">สั่งซื้อ</button>
+        </div>
 
         <!-- ================= TAB 1: DASHBOARD ================= -->
         <div id="tab-dashboard" class="tab-content active space-y-6">
@@ -249,6 +254,9 @@
                     <select id="categoryFilter" onchange="renderProducts()" class="bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
                         <option value="">ทุกหมวดหมู่สินค้า</option>
                     </select>
+                    <button onclick="openMinModal()" class="bg-amber-500 hover:bg-amber-400 text-white px-4 py-2.5 rounded-xl text-sm font-medium shadow-sm transition flex items-center gap-2 whitespace-nowrap">
+                        <i class="fa-solid fa-bell"></i> ตั้งค่าขั้นต่ำ
+                    </button>
                     <button onclick="openModal('productModal')" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl text-sm font-medium shadow-sm transition flex items-center gap-2 whitespace-nowrap">
                         <i class="fa-solid fa-plus"></i> เพิ่มสินค้าใหม่
                     </button>
@@ -445,6 +453,21 @@
     </main>
 
     <!-- ================= MODAL: ADD / EDIT PRODUCT ================= -->
+    <div id="minModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-3xl shadow-2xl w-full max-w-lg flex flex-col max-h-[90vh]">
+            <div class="bg-amber-500 text-white px-6 py-4 rounded-t-3xl flex justify-between items-center">
+                <h3 class="font-bold text-lg flex items-center gap-2"><i class="fa-solid fa-bell"></i> ตั้งค่าจำนวนขั้นต่ำ</h3>
+                <button onclick="closeModal('minModal')"><i class="fa-solid fa-xmark text-xl"></i></button>
+            </div>
+            <p class="px-6 pt-3 text-xs text-slate-500">เมื่อคงเหลือเท่ากับหรือน้อยกว่าจำนวนนี้ ระบบจะเตือนว่าใกล้หมด (ใส่ 0 = ไม่เตือน)</p>
+            <div id="minList" class="px-6 py-3 overflow-y-auto space-y-2"></div>
+            <div class="px-6 py-4 border-t flex justify-end gap-2">
+                <button onclick="closeModal('minModal')" class="px-5 py-2.5 rounded-xl text-sm text-slate-600 hover:bg-slate-100">ยกเลิก</button>
+                <button onclick="saveMins()" class="px-5 py-2.5 rounded-xl text-sm font-medium bg-amber-500 hover:bg-amber-400 text-white">บันทึก</button>
+            </div>
+        </div>
+    </div>
+
     <div id="productModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
         <div class="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden border border-slate-100">
             <div class="px-6 py-4 bg-indigo-600 text-white flex justify-between items-center">
@@ -635,6 +658,7 @@
             renderTransactions();
             renderMonthlySummary();
             renderMonthlyChart();
+            updateLowAlerts();
         }
 
         // Navigation
@@ -729,7 +753,7 @@
 
             products.forEach(p => {
                 const stats = getProductStockStats(p.id);
-                if (stats.balance <= p.minStock) {
+                if (p.minStock > 0 && stats.balance <= p.minStock) {
                     lowStockCount++;
                     lowStockHTML += `
                         <div class="p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-center justify-between">
@@ -812,7 +836,7 @@
             let html = '';
             filtered.forEach(p => {
                 const stats = getProductStockStats(p.id);
-                const isLow = stats.balance <= p.minStock;
+                const isLow = p.minStock > 0 && stats.balance <= p.minStock;
                 const statusBadge = isLow
                     ? '<span class="bg-amber-100 text-amber-700 px-2.5 py-1 rounded-full text-xs font-semibold inline-flex items-center gap-1"><i class="fa-solid fa-triangle-exclamation"></i> ใกล้หมด</span>'
                     : '<span class="bg-emerald-100 text-emerald-700 px-2.5 py-1 rounded-full text-xs font-semibold inline-flex items-center gap-1"><i class="fa-solid fa-check"></i> ปกติ</span>';
@@ -889,7 +913,7 @@
             products.forEach(p => {
                 if (orderQty[p.id] !== undefined) return;
                 const bal = getProductStockStats(p.id).balance;
-                orderQty[p.id] = bal <= p.minStock ? Math.max(1, p.minStock * 2 - bal) : 0;
+                orderQty[p.id] = (p.minStock > 0 && bal <= p.minStock) ? Math.max(1, p.minStock * 2 - bal) : 0;
             });
             renderOrder();
         }
@@ -948,6 +972,42 @@
             refreshAll();
             buildOrder(true);
             showToast(`รับเข้าสต๊อก ${items.length} รายการแล้ว`);
+        }
+
+        // ===== Low-stock alerts & minimum settings =====
+        function lowItems() { return products.filter(p => p.minStock > 0 && getProductStockStats(p.id).balance <= p.minStock); }
+        function updateLowAlerts() {
+            const low = lowItems();
+            const banner = document.getElementById('lowBanner'), badge = document.getElementById('orderBadge');
+            banner.classList.toggle('hidden', !low.length);
+            badge.classList.toggle('hidden', !low.length);
+            if (!low.length) return;
+            badge.textContent = low.length;
+            document.getElementById('lowBannerCount').textContent = `สินค้าเหลือน้อย ${low.length} รายการ:`;
+            const names = low.slice(0, 3).map(p => `${p.name} (เหลือ ${getProductStockStats(p.id).balance})`).join(', ');
+            document.getElementById('lowBannerNames').textContent = names + (low.length > 3 ? ` และอีก ${low.length - 3} รายการ` : '');
+        }
+        function openMinModal() {
+            if (!products.length) return showToast('ยังไม่มีสินค้า', 'error');
+            document.getElementById('minList').innerHTML = products.map(p => {
+                const bal = getProductStockStats(p.id).balance;
+                return `<div class="flex items-center gap-3 py-1">
+                    ${productThumb(p, 'w-10 h-10')}
+                    <div class="flex-1 min-w-0"><div class="text-sm font-semibold text-slate-800 leading-snug">${p.name}</div><div class="text-xs text-slate-400">คงเหลือ ${bal} ${p.unit}</div></div>
+                    <input type="number" min="0" data-id="${p.id}" value="${p.minStock}" class="min-input w-20 h-10 text-center bg-slate-50 border border-slate-200 rounded-xl">
+                    <span class="text-xs text-slate-400 w-10">${p.unit}</span>
+                </div>`;
+            }).join('');
+            openModal('minModal');
+        }
+        function saveMins() {
+            document.querySelectorAll('.min-input').forEach(inp => {
+                const p = products.find(x => x.id === inp.dataset.id);
+                if (p) p.minStock = Math.max(0, parseInt(inp.value) || 0);
+            });
+            closeModal('minModal');
+            refreshAll();
+            showToast('บันทึกจำนวนขั้นต่ำแล้ว');
         }
 
         // Product CRUD
