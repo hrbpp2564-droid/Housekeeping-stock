@@ -433,6 +433,17 @@
             </div>
             <form id="productForm" onsubmit="saveProduct(event)" class="p-6 space-y-4">
                 <input type="hidden" id="editProductId">
+                <div class="flex items-center gap-4">
+                    <div id="prodImgPreview" onclick="document.getElementById('prodImgInput').click()" class="w-24 h-24 shrink-0 rounded-2xl bg-slate-100 border-2 border-dashed border-slate-300 flex items-center justify-center text-slate-400 cursor-pointer overflow-hidden">
+                        <i class="fa-solid fa-camera text-2xl"></i>
+                    </div>
+                    <div class="flex flex-col gap-2">
+                        <label class="block text-xs font-semibold text-slate-600 uppercase">รูปสินค้า</label>
+                        <button type="button" onclick="document.getElementById('prodImgInput').click()" class="px-3 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 rounded-xl text-sm font-medium"><i class="fa-solid fa-image"></i> ถ่าย/เลือกรูป</button>
+                        <button type="button" id="prodImgRemove" onclick="setProdImage('')" class="hidden px-3 py-1 text-rose-500 text-xs">ลบรูป</button>
+                    </div>
+                    <input type="file" id="prodImgInput" accept="image/*" class="hidden" onchange="handleProdImage(event)">
+                </div>
                 <div>
                     <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">รหัสสินค้า / SKU <span class="text-rose-500">*</span></label>
                     <input type="text" id="prodSku" required placeholder="เช่น PRD-001" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
@@ -646,6 +657,7 @@
             if (modalId === 'productModal') {
                 document.getElementById('productForm').reset();
                 document.getElementById('editProductId').value = '';
+                setProdImage('');
                 document.getElementById('productModalTitle').innerHTML = '<i class="fa-solid fa-box"></i> เพิ่มสินค้าใหม่';
             }
         }
@@ -800,7 +812,7 @@
                 html += `
                     <tr class="hover:bg-slate-50/80 transition">
                         <td class="py-3.5 px-4 font-mono font-medium text-indigo-600">${p.sku}</td>
-                        <td class="py-3.5 px-4 font-semibold text-slate-800">${p.name}</td>
+                        <td class="py-3.5 px-4 font-semibold text-slate-800"><div class="flex items-center gap-3">${productThumb(p)}<span>${p.name}</span></div></td>
                         <td class="py-3.5 px-4 text-slate-500"><span class="bg-slate-100 text-slate-600 px-2.5 py-1 rounded-lg text-xs">${p.category}</span></td>
                         <td class="py-3.5 px-4 text-right font-medium text-emerald-600">+${stats.totalIn.toLocaleString()}</td>
                         <td class="py-3.5 px-4 text-right font-medium text-rose-600">-${stats.totalOut.toLocaleString()}</td>
@@ -822,6 +834,46 @@
             tbody.innerHTML = html;
         }
 
+        // ===== Product images =====
+        let currentProdImage = '';
+        function setProdImage(data) {
+            currentProdImage = data;
+            const box = document.getElementById('prodImgPreview');
+            box.innerHTML = data ? `<img src="${data}" class="w-full h-full object-cover">` : '<i class="fa-solid fa-camera text-2xl"></i>';
+            document.getElementById('prodImgRemove').classList.toggle('hidden', !data);
+        }
+        function handleProdImage(event) {
+            const file = event.target.files[0];
+            event.target.value = '';
+            if (!file) return;
+            const img = new Image();
+            img.onload = () => {
+                const max = 240; // shrink so data stays small for syncing
+                const scale = Math.min(1, max / Math.max(img.width, img.height));
+                const c = document.createElement('canvas');
+                c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+                c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+                setProdImage(c.toDataURL('image/jpeg', 0.7));
+                URL.revokeObjectURL(img.src);
+            };
+            img.onerror = () => showToast('เปิดรูปนี้ไม่ได้', 'error');
+            img.src = URL.createObjectURL(file);
+        }
+        function productThumb(p, size = 'w-11 h-11') {
+            return p.image
+                ? `<img src="${p.image}" onclick="showImage('${p.id}')" class="${size} shrink-0 rounded-xl object-cover border border-slate-200 cursor-zoom-in">`
+                : `<div class="${size} shrink-0 rounded-xl bg-slate-100 flex items-center justify-center text-slate-300"><i class="fa-solid fa-image"></i></div>`;
+        }
+        function showImage(id) {
+            const p = products.find(x => x.id === id);
+            if (!p || !p.image) return;
+            const o = document.createElement('div');
+            o.className = 'fixed inset-0 z-[70] bg-black/80 flex flex-col items-center justify-center p-6';
+            o.innerHTML = `<img src="${p.image}" class="max-w-full max-h-[75vh] rounded-2xl"><p class="text-white mt-4 font-medium">${p.name}</p>`;
+            o.onclick = () => o.remove();
+            document.body.appendChild(o);
+        }
+
         // Product CRUD
         function saveProduct(e) {
             e.preventDefault();
@@ -840,11 +892,12 @@
                     prod.category = category;
                     prod.unit = unit;
                     prod.minStock = minStock;
+                    prod.image = currentProdImage;
                     showToast('แก้ไขข้อมูลสินค้าสำเร็จ');
                 }
             } else {
                 const newId = 'P' + String(Date.now()).slice(-4);
-                products.push({ id: newId, sku, name, category, unit, minStock });
+                products.push({ id: newId, sku, name, category, unit, minStock, image: currentProdImage });
                 showToast('เพิ่มสินค้าใหม่สำเร็จ');
             }
 
@@ -861,6 +914,7 @@
             document.getElementById('prodCategory').value = p.category;
             document.getElementById('prodUnit').value = p.unit;
             document.getElementById('prodMinStock').value = p.minStock;
+            setProdImage(p.image || '');
             document.getElementById('productModalTitle').innerHTML = '<i class="fa-solid fa-pen-to-square"></i> แก้ไขข้อมูลสินค้า';
             openModal('productModal');
         }
