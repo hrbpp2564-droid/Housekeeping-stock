@@ -112,6 +112,9 @@
                 <button onclick="switchTab('dashboard')" id="btn-dashboard" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium transition whitespace-nowrap bg-white/20 text-white shadow-sm flex items-center gap-2">
                     <i class="fa-solid fa-chart-pie"></i> <span class="lbl-full">ภาพรวมแดชบอร์ด</span><span class="lbl-short">ภาพรวม</span>
                 </button>
+                <button onclick="switchTab('issue')" id="btn-issue" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium transition whitespace-nowrap text-indigo-100 hover:bg-white/10 hover:text-white flex items-center gap-2">
+                    <span class="relative"><i class="fa-solid fa-hand-holding"></i><span id="pendingBadge" class="hidden absolute -top-2 -right-3 bg-rose-500 text-white text-[10px] leading-none font-bold rounded-full px-1.5 py-0.5"></span></span> <span class="lbl-full">เบิกของ</span><span class="lbl-short">เบิก</span>
+                </button>
                 <button onclick="switchTab('products')" id="btn-products" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium transition whitespace-nowrap text-indigo-100 hover:bg-white/10 hover:text-white flex items-center gap-2">
                     <i class="fa-solid fa-box"></i> <span class="lbl-full">รายการสินค้า & สต็อก</span><span class="lbl-short">สินค้า</span>
                 </button>
@@ -450,6 +453,34 @@
                 <button onclick="receiveOrder()" class="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-white rounded-xl text-sm font-medium"><i class="fa-solid fa-truck-ramp-box"></i> ของมาแล้ว รับเข้าสต๊อก</button>
             </div>
         </div>
+        <!-- ================= TAB: ISSUE / REQUISITION ================= -->
+        <div id="tab-issue" class="tab-content space-y-4">
+            <div class="flex bg-slate-200/70 rounded-2xl p-1 gap-1">
+                <button id="issueModeReq" onclick="setIssueMode('req')" class="flex-1 py-2 rounded-xl text-sm font-semibold">ขอเบิก</button>
+                <button id="issueModePay" onclick="setIssueMode('pay')" class="flex-1 py-2 rounded-xl text-sm font-semibold">รอจ่าย <span id="pendingCount2" class="hidden bg-rose-500 text-white text-xs rounded-full px-1.5"></span></button>
+                <button id="issueModeLog" onclick="setIssueMode('log')" class="flex-1 py-2 rounded-xl text-sm font-semibold">ประวัติเบิก</button>
+            </div>
+            <div id="issuePay" class="hidden space-y-3"></div>
+            <div id="issueLog" class="hidden space-y-2"></div>
+            <div id="issueReq" class="space-y-4">
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 space-y-3">
+                <h2 class="font-bold text-lg text-slate-800 flex items-center gap-2"><i class="fa-solid fa-hand-holding text-indigo-500"></i> ขอเบิกของ</h2>
+                <p class="text-xs text-slate-500">เลือกของแล้วกดส่งคำขอ สต๊อกจะถูกตัดเมื่อผู้จ่ายกดยืนยันจ่ายแล้วเท่านั้น</p>
+                <div class="grid grid-cols-2 gap-2">
+                    <input id="issueBy" list="issueByList" placeholder="ชื่อผู้เบิก *" class="px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
+                    <input id="issueTo" list="issueToList" placeholder="แผนก / ชั้น / จุดใช้งาน" class="px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
+                    <datalist id="issueByList"></datalist><datalist id="issueToList"></datalist>
+                </div>
+                <input id="issueSearch" oninput="renderIssue()" placeholder="ค้นหาสินค้า..." class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
+            </div>
+            <div id="issueGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3"></div>
+            <div id="issueCartBar" class="hidden sticky bottom-20 sm:bottom-4 z-40 bg-slate-900 text-white rounded-2xl p-3 flex items-center gap-3 shadow-2xl">
+                <div class="flex-1 text-sm"><b id="issueCartCount"></b><div id="issueCartText" class="text-xs text-slate-300 truncate"></div></div>
+                <button onclick="clearIssue()" class="px-3 py-2 text-slate-300 text-sm">ล้าง</button>
+                <button onclick="submitIssue()" class="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 rounded-xl text-sm font-semibold whitespace-nowrap"><i class="fa-solid fa-paper-plane"></i> ส่งคำขอเบิก</button>
+            </div>
+            </div>
+        </div>
     </main>
 
     <!-- ================= MODAL: ADD / EDIT PRODUCT ================= -->
@@ -607,21 +638,31 @@
         const SB_HEADERS = { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' };
         let cloudReady = false, cloudTimer = null;
 
+        // Requisitions live in a second row (id='requests', stored in its products column) so no schema change is needed.
+        let requests = JSON.parse(localStorage.getItem('stock_requests')) || [];
+
+        async function fetchCloud() {
+            const r = await fetch(`${SB_URL}/rest/v1/stock_state?id=in.(main,requests)&select=id,products,transactions`, { headers: SB_HEADERS });
+            if (!r.ok) throw new Error(r.status);
+            const rows = await r.json();
+            const main = rows.find(x => x.id === 'main'), req = rows.find(x => x.id === 'requests');
+            if (main) { products = main.products || []; transactions = main.transactions || []; }
+            if (req) requests = req.products || [];
+            return !!main;
+        }
+
+        // Pull newest data right before a change, so two phones don't overwrite each other.
+        async function pullLatest() {
+            if (!cloudReady) return;
+            try { await fetchCloud(); } catch (e) { /* offline: keep local */ }
+        }
+
         async function loadFromCloud() {
             try {
-                const r = await fetch(`${SB_URL}/rest/v1/stock_state?id=eq.main&select=products,transactions`, { headers: SB_HEADERS });
-                if (!r.ok) throw new Error(r.status);
-                const rows = await r.json();
-                if (rows.length) {
-                    products = rows[0].products || [];
-                    transactions = rows[0].transactions || [];
-                    cloudReady = true;
-                    refreshAll();
-                    showToast('โหลดข้อมูลจากออนไลน์แล้ว');
-                } else {
-                    cloudReady = true;
-                    saveData(); // first time: push this device's data up
-                }
+                const had = await fetchCloud();
+                cloudReady = true;
+                if (had) { refreshAll(); showToast('โหลดข้อมูลจากออนไลน์แล้ว'); }
+                else saveData(); // first time: push this device's data up
             } catch (e) {
                 showToast('เชื่อมต่อออนไลน์ไม่ได้ ใช้ข้อมูลในเครื่องไปก่อน', 'error');
             }
@@ -635,7 +676,10 @@
                     const r = await fetch(`${SB_URL}/rest/v1/stock_state`, {
                         method: 'POST',
                         headers: { ...SB_HEADERS, Prefer: 'resolution=merge-duplicates' },
-                        body: JSON.stringify({ id: 'main', products, transactions, updated_at: new Date().toISOString() })
+                        body: JSON.stringify([
+                            { id: 'main', products, transactions, updated_at: new Date().toISOString() },
+                            { id: 'requests', products: requests, transactions: [], updated_at: new Date().toISOString() }
+                        ])
                     });
                     if (!r.ok) throw new Error(r.status);
                 } catch (e) {
@@ -647,6 +691,7 @@
         function saveData() {
             localStorage.setItem('stock_products', JSON.stringify(products));
             localStorage.setItem('stock_transactions', JSON.stringify(transactions));
+            localStorage.setItem('stock_requests', JSON.stringify(requests));
             pushToCloud();
         }
 
@@ -659,6 +704,7 @@
             renderMonthlySummary();
             renderMonthlyChart();
             updateLowAlerts();
+            updatePendingBadge();
         }
 
         // Navigation
@@ -671,6 +717,7 @@
 
             document.getElementById('tab-' + tabId).classList.add('active');
             if (tabId === 'order') buildOrder(false);
+            if (tabId === 'issue') { setIssueMode(issueMode); fillIssueSuggestions(); const b = document.getElementById('issueBy'); if (!b.value) b.value = localStorage.getItem('issue_by') || ''; }
             const activeBtn = document.getElementById('btn-' + tabId);
             activeBtn.classList.remove('text-indigo-100', 'hover:bg-white/10', 'hover:text-white');
             activeBtn.classList.add('bg-white/20', 'text-white', 'shadow-sm');
@@ -1009,6 +1056,164 @@
             refreshAll();
             showToast('บันทึกจำนวนขั้นต่ำแล้ว');
         }
+
+        // ===== Issue / requisition (auto stock deduction) =====
+        let issueCart = {}; // productId -> qty
+        function renderIssue() {
+            const q = (document.getElementById('issueSearch').value || '').toLowerCase();
+            const grid = document.getElementById('issueGrid');
+            const list = products.filter(p => p.name.toLowerCase().includes(q) || (p.sku || '').toLowerCase().includes(q));
+            grid.innerHTML = list.length ? list.map(p => {
+                const bal = getProductStockStats(p.id).balance, n = issueCart[p.id] || 0, out = bal <= 0;
+                return `<div class="bg-white rounded-2xl border ${n ? 'border-emerald-400 ring-2 ring-emerald-200' : 'border-slate-100'} p-2 flex flex-col ${out ? 'opacity-50' : ''}">
+                    <div onclick="${out ? '' : `addIssue('${p.id}',1)`}" class="aspect-square rounded-xl bg-slate-100 overflow-hidden flex items-center justify-center ${out ? '' : 'cursor-pointer'}">
+                        ${p.image ? `<img src="${p.image}" class="w-full h-full object-cover">` : '<i class="fa-solid fa-box text-3xl text-slate-300"></i>'}
+                    </div>
+                    <div class="text-sm font-semibold text-slate-800 leading-snug mt-2">${p.name}</div>
+                    <div class="text-xs ${out ? 'text-rose-500' : 'text-slate-400'} mb-2">${out ? 'หมด' : 'เหลือ ' + bal + ' ' + p.unit}</div>
+                    <div class="mt-auto flex items-center justify-between">
+                        <button ${out ? 'disabled' : ''} onclick="addIssue('${p.id}',-1)" class="w-9 h-9 rounded-xl bg-slate-100 text-lg">−</button>
+                        <span class="font-bold text-lg ${n ? 'text-emerald-600' : 'text-slate-300'}">${n}</span>
+                        <button ${out ? 'disabled' : ''} onclick="addIssue('${p.id}',1)" class="w-9 h-9 rounded-xl bg-emerald-500 text-white text-lg">+</button>
+                    </div>
+                </div>`;
+            }).join('') : '<div class="col-span-full text-center text-slate-400 py-10">ไม่พบสินค้า</div>';
+            const items = Object.entries(issueCart).filter(([, n]) => n > 0);
+            document.getElementById('issueCartBar').classList.toggle('hidden', !items.length);
+            if (items.length) {
+                document.getElementById('issueCartCount').textContent = `เลือก ${items.length} รายการ`;
+                document.getElementById('issueCartText').textContent = items.map(([id, n]) => { const p = products.find(x => x.id === id); return p ? `${p.name} ×${n}` : ''; }).join(', ');
+            }
+        }
+        function addIssue(id, d) {
+            const bal = getProductStockStats(id).balance;
+            const n = Math.max(0, (issueCart[id] || 0) + d);
+            if (n > bal) return showToast(`เหลือแค่ ${bal} เบิกเกินไม่ได้`, 'error');
+            issueCart[id] = n;
+            renderIssue();
+        }
+        function clearIssue() { issueCart = {}; renderIssue(); }
+        function fillIssueSuggestions() {
+            const by = new Set(), to = new Set();
+            transactions.forEach(t => { if (t.requester) by.add(t.requester); if (t.location) to.add(t.location); });
+            document.getElementById('issueByList').innerHTML = [...by].map(v => `<option value="${v}">`).join('');
+            document.getElementById('issueToList').innerHTML = [...to].map(v => `<option value="${v}">`).join('');
+        }
+        async function submitIssue() {
+            const by = document.getElementById('issueBy').value.trim();
+            localStorage.setItem('issue_by', by);
+            const to = document.getElementById('issueTo').value.trim();
+            if (!by) { document.getElementById('issueBy').focus(); return showToast('กรุณาใส่ชื่อผู้เบิก', 'error'); }
+            const items = Object.entries(issueCart).filter(([, n]) => n > 0).map(([id, n]) => ({ p: products.find(x => x.id === id), n })).filter(x => x.p);
+            if (!items.length) return;
+            if (!confirm(`ส่งคำขอเบิก ${items.length} รายการ\n` + items.map(x => `• ${x.p.name} ${x.n} ${x.p.unit}`).join('\n') + `\nผู้เบิก: ${by}${to ? ' / ' + to : ''}`)) return;
+            await pullLatest();
+            const now = new Date();
+            const ref = 'REQ-' + now.toISOString().slice(0, 10).replace(/-/g, '') + '-' + String(now.getHours()).padStart(2, '0') + String(now.getMinutes()).padStart(2, '0') + String(now.getSeconds()).padStart(2, '0');
+            requests.push({ id: 'R' + Date.now(), ref, by, to, createdAt: now.toISOString(), status: 'pending', items: items.map(x => ({ productId: x.p.id, qty: x.n })) });
+            issueCart = {};
+            refreshAll();
+            renderIssue();
+            showToast('ส่งคำขอแล้ว รอผู้จ่ายยืนยัน');
+        }
+
+        let issueMode = 'req';
+        function setIssueMode(m) {
+            issueMode = m;
+            ['req', 'pay', 'log'].forEach(k => {
+                document.getElementById('issue' + { req: 'Req', pay: 'Pay', log: 'Log' }[k]).classList.toggle('hidden', k !== m);
+                const btn = document.getElementById('issueMode' + { req: 'Req', pay: 'Pay', log: 'Log' }[k]);
+                btn.className = 'flex-1 py-2 rounded-xl text-sm font-semibold ' + (k === m ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600');
+            });
+            if (m === 'req') renderIssue();
+            if (m === 'pay') renderPay();
+            if (m === 'log') renderIssueLog();
+        }
+        function fmtTime(iso) { return new Date(iso).toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
+        function renderPay() {
+            const box = document.getElementById('issuePay');
+            const pend = requests.filter(r => r.status === 'pending');
+            const payer = localStorage.getItem('issue_payer') || '';
+            box.innerHTML = `<div class="bg-white p-4 rounded-2xl border border-slate-100">
+                    <label class="text-xs font-semibold text-slate-600">ชื่อผู้จ่าย (ผู้ยืนยัน) *</label>
+                    <input id="payerName" value="${payer}" onchange="localStorage.setItem('issue_payer', this.value.trim())" placeholder="ชื่อคนจ่ายของ" class="mt-1 w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
+                </div>` + (pend.length ? pend.map(r => `
+                <div class="bg-white p-4 rounded-2xl border border-amber-200 space-y-2">
+                    <div class="flex justify-between items-start gap-2">
+                        <div><div class="font-bold text-slate-800">${r.by}${r.to ? ' <span class="font-normal text-slate-500">· ' + r.to + '</span>' : ''}</div>
+                        <div class="text-xs text-slate-400">${r.ref} · ${fmtTime(r.createdAt)}</div></div>
+                        <span class="bg-amber-100 text-amber-700 text-xs px-2 py-1 rounded-full whitespace-nowrap">รอจ่าย</span>
+                    </div>
+                    ${r.items.map((it, i) => { const p = products.find(x => x.id === it.productId); if (!p) return ''; const bal = getProductStockStats(p.id).balance; return `
+                    <div class="flex items-center gap-3">
+                        ${productThumb(p, 'w-10 h-10')}
+                        <div class="flex-1 min-w-0"><div class="text-sm font-semibold leading-snug">${p.name}</div><div class="text-xs ${bal < it.qty ? 'text-rose-500' : 'text-slate-400'}">ขอ ${it.qty} · คงเหลือ ${bal} ${p.unit}</div></div>
+                        <input type="number" min="0" value="${Math.min(it.qty, Math.max(0, bal))}" data-req="${r.id}" data-i="${i}" class="pay-qty w-16 h-9 text-center bg-slate-50 border border-slate-200 rounded-xl">
+                    </div>`; }).join('')}
+                    <div class="flex gap-2 pt-1">
+                        <button onclick="rejectRequest('${r.id}')" class="px-4 py-2.5 rounded-xl text-sm text-rose-600 bg-rose-50">ไม่อนุมัติ</button>
+                        <button onclick="approveRequest('${r.id}')" class="flex-1 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-emerald-500 hover:bg-emerald-400"><i class="fa-solid fa-check"></i> ยืนยันจ่าย (ตัดสต๊อก)</button>
+                    </div>
+                </div>`).join('') : '<div class="text-center text-slate-400 py-10">ไม่มีคำขอที่รอจ่าย</div>');
+        }
+        function payerOrAsk() {
+            const v = (document.getElementById('payerName').value || '').trim();
+            if (!v) { document.getElementById('payerName').focus(); showToast('กรุณาใส่ชื่อผู้จ่าย', 'error'); return null; }
+            localStorage.setItem('issue_payer', v);
+            return v;
+        }
+        async function approveRequest(id) {
+            const payer = payerOrAsk(); if (!payer) return;
+            const qtys = [...document.querySelectorAll(`.pay-qty[data-req="${id}"]`)].map(el => ({ i: +el.dataset.i, q: Math.max(0, parseInt(el.value) || 0) }));
+            await pullLatest();
+            const r = requests.find(x => x.id === id);
+            if (!r || r.status !== 'pending') { refreshAll(); renderPay(); return showToast('คำขอนี้ถูกจัดการไปแล้ว', 'error'); }
+            for (const { i, q } of qtys) {
+                const it = r.items[i], p = products.find(x => x.id === it.productId);
+                if (p && q > getProductStockStats(p.id).balance) return showToast(`${p.name} เหลือไม่พอ`, 'error');
+            }
+            if (!confirm(`ยืนยันจ่ายของให้ ${r.by} และตัดสต๊อก?`)) return;
+            const now = new Date(), today = now.toISOString().slice(0, 10);
+            qtys.forEach(({ i, q }) => {
+                const it = r.items[i]; it.paid = q;
+                if (q > 0) transactions.push({ id: 'T' + Date.now() + i, productId: it.productId, type: 'out', quantity: q, date: today, reference: r.ref, note: `เบิกโดย ${r.by}${r.to ? ' (' + r.to + ')' : ''} · จ่ายโดย ${payer}`, requester: r.by, location: r.to, payer });
+            });
+            r.status = 'done'; r.payer = payer; r.paidAt = now.toISOString();
+            refreshAll(); renderPay();
+            showToast('จ่ายของแล้ว ตัดสต๊อกเรียบร้อย');
+        }
+        async function rejectRequest(id) {
+            const payer = payerOrAsk(); if (!payer) return;
+            const why = prompt('เหตุผลที่ไม่อนุมัติ (ไม่ใส่ก็ได้)', '');
+            if (why === null) return;
+            await pullLatest();
+            const r = requests.find(x => x.id === id);
+            if (!r || r.status !== 'pending') { refreshAll(); renderPay(); return; }
+            r.status = 'rejected'; r.payer = payer; r.paidAt = new Date().toISOString(); r.reason = why;
+            refreshAll(); renderPay();
+            showToast('ไม่อนุมัติคำขอแล้ว');
+        }
+        function renderIssueLog() {
+            const done = requests.filter(r => r.status !== 'pending').slice(-50).reverse();
+            document.getElementById('issueLog').innerHTML = done.length ? done.map(r => `
+                <div class="bg-white p-3 rounded-2xl border border-slate-100">
+                    <div class="flex justify-between gap-2"><b class="text-slate-800">${r.by}${r.to ? ' · ' + r.to : ''}</b>
+                    <span class="text-xs px-2 py-1 rounded-full ${r.status === 'done' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${r.status === 'done' ? 'จ่ายแล้ว' : 'ไม่อนุมัติ'}</span></div>
+                    <div class="text-xs text-slate-400">${r.ref} · ขอ ${fmtTime(r.createdAt)} · ${r.status === 'done' ? 'จ่าย' : 'ปฏิเสธ'}โดย ${r.payer} ${fmtTime(r.paidAt)}${r.reason ? ' · ' + r.reason : ''}</div>
+                    <div class="text-sm text-slate-600 mt-1">${r.items.map(it => { const p = products.find(x => x.id === it.productId); return p ? `${p.name} ${r.status === 'done' ? (it.paid ?? it.qty) : it.qty} ${p.unit}` : ''; }).join(', ')}</div>
+                </div>`).join('') : '<div class="text-center text-slate-400 py-10">ยังไม่มีประวัติ</div>';
+        }
+        function updatePendingBadge() {
+            const n = requests.filter(r => r.status === 'pending').length;
+            ['pendingBadge', 'pendingCount2'].forEach(id => { const el = document.getElementById(id); el.textContent = n; el.classList.toggle('hidden', !n); });
+        }
+        // Check for new requests every 30s while the page is open
+        setInterval(async () => {
+            if (document.hidden || !cloudReady) return;
+            if (document.querySelector('.fixed.inset-0:not(.hidden)')) return;
+            await pullLatest(); updatePendingBadge(); updateLowAlerts();
+            if (document.getElementById('tab-issue').classList.contains('active')) { if (issueMode === 'pay') renderPay(); if (issueMode === 'log') renderIssueLog(); }
+        }, 30000);
 
         // Product CRUD
         function saveProduct(e) {
